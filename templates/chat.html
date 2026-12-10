@@ -200,6 +200,140 @@
         });
       }
 
+      function normalizeSources(rawSources) {
+        if (!Array.isArray(rawSources)) {
+          return [];
+        }
+
+        const seen = new Set();
+        const normalized = [];
+
+        rawSources.forEach(function (item) {
+          if (!item || typeof item !== "object") {
+            return;
+          }
+
+          const sourceText =
+            typeof item.source === "string" || typeof item.source === "number"
+              ? String(item.source).trim()
+              : "";
+          if (!sourceText) {
+            return;
+          }
+
+          let pageText = null;
+          if (typeof item.page === "number" && Number.isFinite(item.page)) {
+            pageText = String(item.page);
+          } else if (typeof item.page === "string" && item.page.trim() !== "") {
+            pageText = item.page.trim();
+          }
+
+          const dedupeKey = sourceText + "\u0000" + (pageText || "");
+          if (seen.has(dedupeKey)) {
+            return;
+          }
+          seen.add(dedupeKey);
+          normalized.push({ source: sourceText, page: pageText });
+        });
+
+        return normalized;
+      }
+
+      function createDocumentIcon() {
+        const svgNS = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(svgNS, "svg");
+        svg.setAttribute("class", "citation-icon");
+        svg.setAttribute("width", "14");
+        svg.setAttribute("height", "14");
+        svg.setAttribute("viewBox", "0 0 16 16");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("aria-hidden", "true");
+        svg.setAttribute("focusable", "false");
+
+        const outline = document.createElementNS(svgNS, "path");
+        outline.setAttribute(
+          "d",
+          "M4.25 1.75h5L12.5 5v9.25a.75.75 0 0 1-.75.75h-7.5a.75.75 0 0 1-.75-.75V2.5a.75.75 0 0 1 .75-.75Z"
+        );
+        outline.setAttribute("stroke", "currentColor");
+        outline.setAttribute("stroke-width", "1.35");
+        outline.setAttribute("stroke-linejoin", "round");
+
+        const fold = document.createElementNS(svgNS, "path");
+        fold.setAttribute("d", "M9.25 1.75V5h3.25");
+        fold.setAttribute("stroke", "currentColor");
+        fold.setAttribute("stroke-width", "1.35");
+        fold.setAttribute("stroke-linejoin", "round");
+
+        const line = document.createElementNS(svgNS, "path");
+        line.setAttribute("d", "M5.75 8.5h4.5M5.75 11.25h3");
+        line.setAttribute("stroke", "currentColor");
+        line.setAttribute("stroke-width", "1.35");
+        line.setAttribute("stroke-linecap", "round");
+
+        svg.appendChild(outline);
+        svg.appendChild(fold);
+        svg.appendChild(line);
+        return svg;
+      }
+
+      function createCitationsFooter(sources) {
+        const cleanSources = normalizeSources(sources);
+        if (cleanSources.length === 0) {
+          return null;
+        }
+
+        const footer = document.createElement("footer");
+        footer.className = "citations";
+        footer.setAttribute("aria-label", "Fontes consultadas");
+
+        const heading = document.createElement("span");
+        heading.className = "citations-label";
+        heading.setAttribute("aria-hidden", "true");
+        heading.textContent = "Fontes consultadas";
+
+        const list = document.createElement("ul");
+        list.className = "citations-list";
+
+        cleanSources.forEach(function (entry) {
+          const item = document.createElement("li");
+          item.className = "citation-item";
+
+          item.appendChild(createDocumentIcon());
+
+          const textWrap = document.createElement("span");
+          textWrap.className = "citation-text";
+
+          const sourceSpan = document.createElement("span");
+          sourceSpan.className = "citation-source";
+          sourceSpan.textContent = entry.source;
+          textWrap.appendChild(sourceSpan);
+
+          if (entry.page !== null) {
+            const sep = document.createElement("span");
+            sep.className = "citation-sep";
+            sep.setAttribute("aria-hidden", "true");
+            sep.textContent = "\u00B7";
+
+            const pageSpan = document.createElement("span");
+            pageSpan.className = "citation-page";
+            pageSpan.textContent = "p\u00E1g. " + entry.page;
+
+            textWrap.appendChild(document.createTextNode(" "));
+            textWrap.appendChild(sep);
+            textWrap.appendChild(document.createTextNode(" "));
+            textWrap.appendChild(pageSpan);
+          }
+
+          item.appendChild(textWrap);
+          list.appendChild(item);
+        });
+
+        footer.appendChild(heading);
+        footer.appendChild(list);
+        return footer;
+      }
+
       function createMessageElement(role, text, options) {
         const opts = options || {};
         const article = document.createElement("article");
@@ -237,6 +371,14 @@
 
         article.appendChild(header);
         article.appendChild(body);
+
+        if (role === "assistant" && !opts.isError && Array.isArray(opts.sources)) {
+          const citationsFooter = createCitationsFooter(opts.sources);
+          if (citationsFooter) {
+            article.appendChild(citationsFooter);
+          }
+        }
+
         return article;
       }
 
@@ -277,13 +419,13 @@
         return article;
       }
 
-      async function extractResponseText(response) {
-        const contentType = response.headers.get("content-type") || "";
+      async function extractResponsePayload(response) {
+        const contentType = (response.headers.get("content-type") || "").toLowerCase();
         if (contentType.includes("application/json")) {
           try {
             const payload = await response.json();
             if (typeof payload === "string") {
-              return payload;
+              return { text: payload.trim(), sources: [] };
             }
             if (payload && typeof payload === "object") {
               const candidate =
@@ -292,18 +434,22 @@
                 payload.error ||
                 payload.message ||
                 "";
-              return String(candidate).trim();
+              return {
+                text: String(candidate).trim(),
+                sources: normalizeSources(payload.sources),
+              };
             }
+            return { text: "", sources: [] };
           } catch (_err) {
-            return "";
+            return { text: "", sources: [] };
           }
         }
 
         try {
           const raw = await response.text();
-          return raw.trim();
+          return { text: raw.trim(), sources: [] };
         } catch (_err) {
-          return "";
+          return { text: "", sources: [] };
         }
       }
 
@@ -359,17 +505,18 @@
 
           const response = await fetch("/get", {
             method: "POST",
+            headers: { Accept: "application/json" },
             body: formData,
           });
 
-          const responseText = await extractResponseText(response);
+          const responsePayload = await extractResponsePayload(response);
 
           if (loadingBubble.parentNode) {
             loadingBubble.remove();
           }
 
           if (!response.ok) {
-            const errorDetail = buildFriendlyError(response.status, responseText);
+            const errorDetail = buildFriendlyError(response.status, responsePayload.text);
             const errorBubble = createMessageElement("assistant", errorDetail, {
               isError: true,
             });
@@ -377,9 +524,11 @@
             scrollToLatest(errorBubble);
           } else {
             const answerText =
-              responseText ||
+              responsePayload.text ||
               "Não foi possível encontrar uma resposta na base clínica para esta pergunta.";
-            const assistantBubble = createMessageElement("assistant", answerText);
+            const assistantBubble = createMessageElement("assistant", answerText, {
+              sources: responsePayload.sources,
+            });
             chatLog.appendChild(assistantBubble);
             scrollToLatest(assistantBubble);
           }

@@ -353,6 +353,74 @@ body {
   color: var(--ink-secondary);
 }
 
+/* Bibliographic source citations inside assistant entries */
+.citations {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.citations-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink-secondary);
+}
+
+.citations-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.citation-item {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 0.55rem;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-sm);
+}
+
+.citation-icon {
+  color: var(--accent-clinical);
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.citation-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.citation-source {
+  font-weight: 500;
+  color: var(--ink-primary);
+}
+
+.citation-sep {
+  color: var(--ink-secondary);
+}
+
+.citation-page {
+  font-weight: 600;
+  color: var(--accent-clinical);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Error message: high-contrast alert treatment with icon/border/text */
 .message--error {
   background-color: var(--danger-bg);
@@ -586,6 +654,14 @@ body {
     padding: 0.85rem 1rem 1rem;
   }
 
+  .citations-list {
+    gap: 0.35rem;
+  }
+
+  .citation-item {
+    padding: 0.3rem 0.5rem;
+  }
+
   .composer-controls {
     flex-direction: column;
     align-items: stretch;
@@ -615,6 +691,7 @@ body {
   .message--user,
   .message--assistant,
   .message--error,
+  .citation-item,
   .btn-primary,
   .btn-secondary,
   .suggestion-btn {
