@@ -32,6 +32,6 @@ USER appuser
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://localhost:8080/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)"]
+    CMD ["python", "-c", "import os, sys, urllib.request; port = os.getenv('PORT', '8080'); resp = urllib.request.urlopen(f'http://localhost:{port}/health', timeout=3); sys.exit(0 if resp.status == 200 else 1)"]
 
-CMD ["python", "app.py"]
+CMD ["sh", "-c", "gunicorn --bind 0.0.0.0:${PORT:-8080} --workers 1 --threads 4 --timeout 120 app:app"]
