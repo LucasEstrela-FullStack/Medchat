@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 220" role="img" aria-labelledby="title desc">
+  <title id="title">MedChat — Local RAG Medical Assistant</title>
+  <desc id="desc">MedChat project banner featuring clinical pulse emblem and LangChain, Pinecone, Ollama, and Flask stack.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B5D56" />
+      <stop offset="100%" stop-color="#083B37" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#5EEAD4" />
+      <stop offset="100%" stop-color="#99F6E4" />
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="220" rx="18" fill="url(#bg)" />
+  <rect x="1" y="1" width="958" height="218" rx="17" fill="none" stroke="#1E7A71" stroke-width="1.5" />
+
+  <!-- Subtle clinical grid lines -->
+  <g stroke="#FFFFFF" stroke-opacity="0.05" stroke-width="1">
+    <line x1="0" y1="55" x2="960" y2="55" />
+    <line x1="0" y1="110" x2="960" y2="110" />
+    <line x1="0" y1="165" x2="960" y2="165" />
+    <line x1="720" y1="0" x2="720" y2="220" />
+    <line x1="840" y1="0" x2="840" y2="220" />
+  </g>
+
+  <!-- Minimalist clinical chat + pulse emblem -->
+  <g transform="translate(56, 54)">
+    <rect width="112" height="112" rx="24" fill="#FFFFFF" fill-opacity="0.1" stroke="#5EEAD4" stroke-opacity="0.45" stroke-width="1.5" />
+    <path d="M56 26 V86 M26 56 H86" stroke="#FFFFFF" stroke-width="12" stroke-linecap="round" opacity="0.22" />
+    <path d="M22 58 H38 L46 36 L58 78 L66 50 L74 58 H90" fill="none" stroke="url(#accent)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+
+  <!-- Typography -->
+  <text x="196" y="102" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="48" font-weight="700" letter-spacing="-0.5">
+    MedChat
+  </text>
+  <text x="196" y="138" fill="#CCFBF1" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="400">
+    Local RAG medical Q&amp;A assistant grounded in PDF documents
+  </text>
+
+  <!-- Bottom accent rule & stack line -->
+  <rect x="196" y="158" width="64" height="3" rx="1.5" fill="#5EEAD4" />
+  <text x="274" y="165" fill="#99F6E4" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13">
+    LangChain · Sentence Transformers · Pinecone · Ollama · Flask
+  </text>
+</svg>

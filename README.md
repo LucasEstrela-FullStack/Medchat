@@ -13,6 +13,10 @@
 [![Pytest](https://img.shields.io/badge/Pytest-4_Passing-059669?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_pipeline.py)
 
 <p>
+  🌎 <strong>Português (Brasil)</strong> · <a href="README.en.md">English</a>
+</p>
+
+<p>
   <strong>Chatbot médico de perguntas e respostas baseado em PDFs</strong>, combinando busca semântica no Pinecone com geração local gratuita via Ollama.
 </p>
 
@@ -85,10 +89,14 @@ Medchat/
 ├── templates/chat.html     # Interface acessível do MedChat (pt-BR)
 ├── static/style.css        # Tema clínico editorial, responsivo e WCAG AA
 ├── tests/test_pipeline.py  # Testes offline de PDF, chunking, prompt, embeddings e Flask
-├── assets/banner.svg       # Identidade visual vetorial do README
+├── assets/
+│   ├── banner.svg          # Identidade visual vetorial do README (PT-BR)
+│   └── banner.en.svg       # Identidade visual vetorial do README (EN)
 ├── data/                   # Pasta local para seus PDFs médicos (ignorada pelo Git)
 ├── Dockerfile              # Container local com PyTorch CPU-only e healthcheck
 ├── pyproject.toml          # Dependências e configuração do pytest
+├── README.md               # Documentação em português
+├── README.en.md            # Documentação em inglês
 └── .env.example            # Modelo de variáveis de ambiente
 ```
 
