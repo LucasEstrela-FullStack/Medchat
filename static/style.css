@@ -1,0 +1,640 @@
+/* ==========================================================================
+   MedChat — Clinical-Editorial Stylesheet
+   Zero external dependencies, WCAG 2.2 AA contrast & keyboard focus,
+   reduced-motion safe micro-interactions.
+   ========================================================================== */
+
+:root {
+  /* Color palette: mineral porcelain, clinical white, deep botanical teal */
+  --bg-canvas: #f4f7f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #e8efed;
+  --bg-disclaimer: #edf5f3;
+
+  --ink-primary: #122321;
+  --ink-secondary: #3e5551;
+  --ink-on-accent: #ffffff;
+
+  --accent-clinical: #0b5d56;
+  --accent-clinical-hover: #084742;
+  --accent-clinical-soft: #9ac2bc;
+
+  --border-hairline: #d3dfdc;
+  --border-control: #5f7873;
+
+  --danger-bg: #fdf2f2;
+  --danger-border: #b42318;
+  --danger-ink: #7a1710;
+
+  /* Typography */
+  --font-editorial: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, Cambria, serif;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  /* Layout & rhythm */
+  --shell-max-width: 52rem;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+
+  /* Motion tokens */
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Visually hidden live region & labels */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Accessible skip link */
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 1rem;
+  z-index: 100;
+  padding: 0.65rem 1rem;
+  background-color: var(--accent-clinical);
+  color: var(--ink-on-accent);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.skip-link:focus {
+  top: 0.75rem;
+  outline: 3px solid var(--ink-primary);
+  outline-offset: 2px;
+}
+
+/* Universal high-contrast focus indicator */
+:focus-visible {
+  outline: 3px solid var(--accent-clinical);
+  outline-offset: 2px;
+}
+
+/* Main centered editorial shell */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  max-width: var(--shell-max-width);
+  margin: 0 auto;
+  background-color: var(--bg-surface);
+  border-inline: 1px solid var(--border-hairline);
+}
+
+/* Header */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-disclaimer);
+  color: var(--accent-clinical);
+  flex-shrink: 0;
+}
+
+.brand-text {
+  min-width: 0;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: var(--ink-primary);
+}
+
+.brand-subtitle {
+  margin: 0.125rem 0 0;
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+  line-height: 1.35;
+}
+
+/* Medical disclaimer bar */
+.disclaimer {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.7rem 1.5rem;
+  background-color: var(--bg-disclaimer);
+  border-bottom: 1px solid var(--border-hairline);
+  border-left: 4px solid var(--accent-clinical);
+  flex-shrink: 0;
+}
+
+.disclaimer-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-clinical);
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.disclaimer-text {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
+/* Main chat area */
+.chat-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.chat-log {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  scroll-padding-bottom: 1.5rem;
+}
+
+/* Empty / welcome editorial state */
+.empty-state {
+  margin: auto 0;
+  padding: 1.5rem 0.5rem;
+  max-width: 38rem;
+}
+
+.empty-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-editorial);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink-primary);
+}
+
+.empty-description {
+  margin: 0 0 1.35rem;
+  color: var(--ink-secondary);
+  max-width: 58ch;
+}
+
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.6rem;
+}
+
+.suggestion-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  padding: 0.6rem 0.95rem;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--ink-primary);
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.suggestion-btn:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--accent-clinical);
+}
+
+.suggestion-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.suggestion-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Message entries */
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 64ch;
+  animation: message-enter var(--dur-base) var(--ease-out);
+}
+
+@keyframes message-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.message-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.message-author {
+  font-weight: 600;
+}
+
+.message-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.message-body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* User message: right-aligned deep clinical teal */
+.message--user {
+  align-self: flex-end;
+  padding: 0.85rem 1.1rem;
+  background-color: var(--accent-clinical);
+  color: var(--ink-on-accent);
+  border-radius: var(--radius-lg) var(--radius-lg) 4px var(--radius-lg);
+}
+
+.message--user .message-time {
+  color: #dbece9;
+}
+
+/* Assistant message: clinical monograph left-ruled entry */
+.message--assistant {
+  align-self: flex-start;
+  width: 100%;
+  padding: 0.85rem 1.1rem;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-hairline);
+  border-left: 3px solid var(--accent-clinical);
+  border-radius: 4px var(--radius-md) var(--radius-md) 4px;
+}
+
+.message--assistant .message-author {
+  color: var(--accent-clinical);
+}
+
+.message--assistant .message-time {
+  color: var(--ink-secondary);
+}
+
+/* Error message: high-contrast alert treatment with icon/border/text */
+.message--error {
+  background-color: var(--danger-bg);
+  color: var(--danger-ink);
+  border-color: #e4b5b1;
+  border-left: 4px solid var(--danger-border);
+}
+
+.message--error .message-author {
+  color: var(--danger-ink);
+}
+
+.message--error .message-time {
+  color: var(--danger-ink);
+}
+
+/* Loading indicator */
+.loading-body {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--ink-secondary);
+}
+
+.typing-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--accent-clinical);
+  animation: dot-pulse 1.2s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes dot-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.85);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.loading-label {
+  font-size: 0.9375rem;
+}
+
+/* Composer form */
+.composer {
+  padding: 1rem 1.5rem 1.2rem;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+}
+
+.composer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.composer-label {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.composer-controls {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.65rem;
+}
+
+.composer-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  max-height: 9rem;
+  padding: 0.625rem 0.85rem;
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--ink-primary);
+  background-color: var(--bg-surface);
+  border: 1.5px solid var(--border-control);
+  border-radius: var(--radius-md);
+  resize: none;
+  overflow-y: auto;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.composer-input::placeholder {
+  color: var(--ink-secondary);
+  opacity: 0.9;
+}
+
+.composer-input:hover {
+  border-color: var(--accent-clinical);
+}
+
+.composer-input[aria-invalid="true"] {
+  border-color: var(--danger-border);
+  background-color: var(--danger-bg);
+}
+
+.composer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 1rem;
+}
+
+.composer-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.composer-error {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--danger-ink);
+}
+
+/* Buttons */
+.btn-primary,
+.btn-secondary {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+
+.btn-primary {
+  padding: 0.6rem 1.15rem;
+  background-color: var(--accent-clinical);
+  color: var(--ink-on-accent);
+  border: 1.5px solid var(--accent-clinical);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-clinical-hover);
+  border-color: var(--accent-clinical-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-primary:disabled {
+  background-color: var(--ink-secondary);
+  border-color: var(--ink-secondary);
+  opacity: 0.75;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  padding: 0.5rem 0.9rem;
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1.5px solid var(--border-control);
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-subtle);
+  border-color: var(--accent-clinical);
+}
+
+.btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* Responsive adjustments down to 320px */
+@media (max-width: 640px) {
+  .app-shell {
+    border-inline: none;
+  }
+
+  .app-header {
+    padding: 0.85rem 1rem;
+  }
+
+  .brand-title {
+    font-size: 1.325rem;
+  }
+
+  .disclaimer {
+    padding: 0.65rem 1rem;
+  }
+
+  .chat-log {
+    padding: 1rem;
+  }
+
+  .empty-title {
+    font-size: 1.375rem;
+  }
+
+  .composer {
+    padding: 0.85rem 1rem 1rem;
+  }
+
+  .composer-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-primary {
+    width: 100%;
+  }
+}
+
+/* Preserve readability on short viewports and 400% zoom (WCAG 1.4.10 Reflow) */
+@media (max-height: 540px) {
+  .app-shell {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .chat-log {
+    min-height: 14rem;
+    overflow-y: visible;
+  }
+}
+
+/* Windows High Contrast / Forced Colors safeguard */
+@media (forced-colors: active) {
+  .message--user,
+  .message--assistant,
+  .message--error,
+  .btn-primary,
+  .btn-secondary,
+  .suggestion-btn {
+    border: 1px solid CanvasText;
+  }
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .typing-dot {
+    opacity: 0.85;
+    transform: none;
+  }
+}

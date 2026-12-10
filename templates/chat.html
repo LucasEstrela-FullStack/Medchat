@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="MedChat — assistente de perguntas e respostas médicas baseado em referências clínicas.">
+  <title>MedChat — Assistente de referência médica</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#msg-input">Ir para o campo de pergunta</a>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" focusable="false">
+            <rect x="2" y="2" width="20" height="20" rx="5" stroke="currentColor" stroke-width="1.75"/>
+            <path d="M12 7v10M7 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">MedChat</h1>
+          <p class="brand-subtitle">Assistente de referência médica</p>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        id="clear-chat-btn"
+        class="btn-secondary"
+        aria-label="Iniciar nova conversa"
+        hidden
+      >
+        Nova conversa
+      </button>
+    </header>
+
+    <aside class="disclaimer" aria-label="Aviso médico">
+      <span class="disclaimer-icon" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 20 20" fill="none" focusable="false">
+          <circle cx="10" cy="10" r="8.25" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M10 9v5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+          <circle cx="10" cy="6.25" r="1" fill="currentColor"/>
+        </svg>
+      </span>
+      <p class="disclaimer-text">
+        Apenas informativo — não substitui orientação médica profissional.
+      </p>
+    </aside>
+
+    <main id="main-content" class="chat-main">
+      <div
+        id="sr-status"
+        class="sr-only"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+      ></div>
+
+      <section
+        id="chat-log"
+        class="chat-log"
+        role="log"
+        aria-label="Histórico da conversa"
+        aria-live="polite"
+        aria-relevant="additions"
+        aria-busy="false"
+        tabindex="0"
+      >
+        <div id="empty-state" class="empty-state">
+          <h2 class="empty-title">Consulte a base clínica</h2>
+          <p class="empty-description">
+            Descreva uma dúvida sobre sintomas, condições ou termos médicos para receber uma resposta concisa baseada nos documentos indexados.
+          </p>
+
+          <div class="suggestions" role="group" aria-label="Exemplos de perguntas">
+            <button type="button" class="suggestion-btn" data-prompt="Quais são os sinais comuns de desidratação?">
+              Quais são os sinais comuns de desidratação?
+            </button>
+            <button type="button" class="suggestion-btn" data-prompt="O que causa hipertensão arterial?">
+              O que causa hipertensão arterial?
+            </button>
+            <button type="button" class="suggestion-btn" data-prompt="Quando a febre exige avaliação médica imediata?">
+              Quando a febre exige avaliação médica imediata?
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <form
+        id="chat-form"
+        class="composer"
+        action="/get"
+        method="post"
+        novalidate
+      >
+        <div class="composer-field">
+          <label for="msg-input" class="composer-label">Sua pergunta médica</label>
+          <div class="composer-controls">
+            <textarea
+              id="msg-input"
+              name="msg"
+              class="composer-input"
+              rows="1"
+              placeholder="Escreva sua pergunta aqui..."
+              aria-describedby="composer-hint composer-error"
+              autocomplete="off"
+              required
+            ></textarea>
+            <button type="submit" id="send-btn" class="btn-primary">
+              <span class="btn-label">Enviar</span>
+            </button>
+          </div>
+          <div class="composer-meta">
+            <p id="composer-hint" class="composer-hint">
+              Enter envia a pergunta. Shift + Enter insere nova linha.
+            </p>
+            <p id="composer-error" class="composer-error" role="alert" hidden></p>
+          </div>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const form = document.getElementById("chat-form");
+      const input = document.getElementById("msg-input");
+      const sendBtn = document.getElementById("send-btn");
+      const sendBtnLabel = sendBtn.querySelector(".btn-label");
+      const chatLog = document.getElementById("chat-log");
+      const emptyState = document.getElementById("empty-state");
+      const clearBtn = document.getElementById("clear-chat-btn");
+      const srStatus = document.getElementById("sr-status");
+      const composerError = document.getElementById("composer-error");
+      const suggestionButtons = document.querySelectorAll(".suggestion-btn");
+
+      const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let isSubmitting = false;
+
+      function prefersReducedMotion() {
+        return reducedMotionQuery.matches;
+      }
+
+      function formatTime(date) {
+        return date.toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      }
+
+      function announce(text) {
+        srStatus.textContent = "";
+        window.requestAnimationFrame(function () {
+          srStatus.textContent = text;
+        });
+      }
+
+      function showValidationError(message) {
+        composerError.textContent = message;
+        composerError.hidden = false;
+        input.setAttribute("aria-invalid", "true");
+      }
+
+      function clearValidationError() {
+        composerError.textContent = "";
+        composerError.hidden = true;
+        input.removeAttribute("aria-invalid");
+      }
+
+      function resizeTextarea() {
+        input.style.height = "auto";
+        const maxHeight = 144;
+        const nextHeight = Math.min(input.scrollHeight, maxHeight);
+        input.style.height = nextHeight + "px";
+      }
+
+      function scrollToLatest(element) {
+        const behavior = prefersReducedMotion() ? "auto" : "smooth";
+        if (element && typeof element.scrollIntoView === "function") {
+          element.scrollIntoView({ behavior: behavior, block: "end" });
+        } else {
+          chatLog.scrollTop = chatLog.scrollHeight;
+        }
+      }
+
+      function setBusyState(busy) {
+        isSubmitting = busy;
+        chatLog.setAttribute("aria-busy", busy ? "true" : "false");
+        sendBtn.disabled = busy;
+        sendBtn.setAttribute("aria-disabled", busy ? "true" : "false");
+        sendBtnLabel.textContent = busy ? "Enviando..." : "Enviar";
+        clearBtn.disabled = busy;
+
+        suggestionButtons.forEach(function (btn) {
+          btn.disabled = busy;
+        });
+      }
+
+      function createMessageElement(role, text, options) {
+        const opts = options || {};
+        const article = document.createElement("article");
+        article.className = "message message--" + role;
+        if (opts.isError) {
+          article.classList.add("message--error");
+          article.setAttribute("role", "alert");
+        }
+
+        const header = document.createElement("div");
+        header.className = "message-header";
+
+        const author = document.createElement("span");
+        author.className = "message-author";
+        if (opts.isError) {
+          author.textContent = "Falha na consulta";
+        } else if (role === "user") {
+          author.textContent = "Você";
+        } else {
+          author.textContent = "MedChat";
+        }
+
+        const timestamp = document.createElement("time");
+        timestamp.className = "message-time";
+        const now = new Date();
+        timestamp.dateTime = now.toISOString();
+        timestamp.textContent = formatTime(now);
+
+        header.appendChild(author);
+        header.appendChild(timestamp);
+
+        const body = document.createElement("div");
+        body.className = "message-body";
+        body.textContent = text;
+
+        article.appendChild(header);
+        article.appendChild(body);
+        return article;
+      }
+
+      function createLoadingElement() {
+        const article = document.createElement("article");
+        article.className = "message message--assistant message--loading";
+        article.setAttribute("aria-label", "MedChat está elaborando uma resposta");
+
+        const header = document.createElement("div");
+        header.className = "message-header";
+
+        const author = document.createElement("span");
+        author.className = "message-author";
+        author.textContent = "MedChat";
+        header.appendChild(author);
+
+        const body = document.createElement("div");
+        body.className = "message-body loading-body";
+
+        const dots = document.createElement("span");
+        dots.className = "typing-dots";
+        dots.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < 3; i += 1) {
+          const dot = document.createElement("span");
+          dot.className = "typing-dot";
+          dots.appendChild(dot);
+        }
+
+        const label = document.createElement("span");
+        label.className = "loading-label";
+        label.textContent = "Consultando referências clínicas...";
+
+        body.appendChild(dots);
+        body.appendChild(label);
+
+        article.appendChild(header);
+        article.appendChild(body);
+        return article;
+      }
+
+      async function extractResponseText(response) {
+        const contentType = response.headers.get("content-type") || "";
+        if (contentType.includes("application/json")) {
+          try {
+            const payload = await response.json();
+            if (typeof payload === "string") {
+              return payload;
+            }
+            if (payload && typeof payload === "object") {
+              const candidate =
+                payload.answer ||
+                payload.response ||
+                payload.error ||
+                payload.message ||
+                "";
+              return String(candidate).trim();
+            }
+          } catch (_err) {
+            return "";
+          }
+        }
+
+        try {
+          const raw = await response.text();
+          return raw.trim();
+        } catch (_err) {
+          return "";
+        }
+      }
+
+      function buildFriendlyError(status, serverMessage) {
+        if (serverMessage && serverMessage.length <= 320 && !serverMessage.startsWith("<")) {
+          return serverMessage;
+        }
+        if (status === 400) {
+          return "A pergunta enviada está vazia ou inválida. Digite sua dúvida e tente novamente.";
+        }
+        if (status === 503) {
+          return "O serviço de consulta médica não está disponível no momento. Verifique a configuração do índice e do modelo local e tente novamente.";
+        }
+        return "Não foi possível obter uma resposta do servidor (erro " + status + "). Tente novamente em instantes.";
+      }
+
+      function hideEmptyState() {
+        if (emptyState && !emptyState.hidden) {
+          emptyState.hidden = true;
+        }
+        clearBtn.hidden = false;
+      }
+
+      async function sendQuestion(rawQuestion) {
+        const question = rawQuestion.trim();
+        if (!question) {
+          showValidationError("Digite uma pergunta antes de enviar.");
+          input.focus();
+          return;
+        }
+        if (isSubmitting) {
+          return;
+        }
+
+        clearValidationError();
+        hideEmptyState();
+
+        const userBubble = createMessageElement("user", question);
+        chatLog.appendChild(userBubble);
+
+        input.value = "";
+        resizeTextarea();
+
+        const loadingBubble = createLoadingElement();
+        chatLog.appendChild(loadingBubble);
+        scrollToLatest(loadingBubble);
+
+        setBusyState(true);
+
+        try {
+          const formData = new FormData();
+          formData.append("msg", question);
+
+          const response = await fetch("/get", {
+            method: "POST",
+            body: formData,
+          });
+
+          const responseText = await extractResponseText(response);
+
+          if (loadingBubble.parentNode) {
+            loadingBubble.remove();
+          }
+
+          if (!response.ok) {
+            const errorDetail = buildFriendlyError(response.status, responseText);
+            const errorBubble = createMessageElement("assistant", errorDetail, {
+              isError: true,
+            });
+            chatLog.appendChild(errorBubble);
+            scrollToLatest(errorBubble);
+          } else {
+            const answerText =
+              responseText ||
+              "Não foi possível encontrar uma resposta na base clínica para esta pergunta.";
+            const assistantBubble = createMessageElement("assistant", answerText);
+            chatLog.appendChild(assistantBubble);
+            scrollToLatest(assistantBubble);
+          }
+        } catch (_networkError) {
+          if (loadingBubble.parentNode) {
+            loadingBubble.remove();
+          }
+          const offlineMessage =
+            "Sem conexão com o servidor do MedChat. Verifique se a aplicação está em execução e tente novamente.";
+          const errorBubble = createMessageElement("assistant", offlineMessage, {
+            isError: true,
+          });
+          chatLog.appendChild(errorBubble);
+          scrollToLatest(errorBubble);
+        } finally {
+          setBusyState(false);
+          input.focus();
+        }
+      }
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        sendQuestion(input.value);
+      });
+
+      input.addEventListener("input", function () {
+        resizeTextarea();
+        if (!composerError.hidden && input.value.trim()) {
+          clearValidationError();
+        }
+      });
+
+      input.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          sendQuestion(input.value);
+        }
+      });
+
+      suggestionButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          const promptText = button.getAttribute("data-prompt") || button.textContent || "";
+          sendQuestion(promptText);
+        });
+      });
+
+      clearBtn.addEventListener("click", function () {
+        if (isSubmitting) {
+          return;
+        }
+        const messages = chatLog.querySelectorAll(".message");
+        messages.forEach(function (node) {
+          node.remove();
+        });
+        emptyState.hidden = false;
+        clearBtn.hidden = true;
+        clearValidationError();
+        announce("Conversa limpa. Pronto para uma nova pergunta.");
+        input.focus();
+      });
+
+      resizeTextarea();
+    })();
+  </script>
+</body>
+</html>
