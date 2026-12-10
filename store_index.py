@@ -10,6 +10,7 @@ from pinecone import Pinecone, ServerlessSpec
 
 from src.helper import (
     EMBEDDING_DIMENSION,
+    build_chunk_ids,
     download_hugging_face_embeddings,
     filter_to_minimal_docs,
     load_pdf_file,
@@ -59,6 +60,7 @@ def main() -> int:
 
     minimal_docs = filter_to_minimal_docs(extracted_data)
     text_chunks = text_split(minimal_docs)
+    chunk_ids = build_chunk_ids(text_chunks)
     embeddings = download_hugging_face_embeddings()
 
     pc = Pinecone(api_key=api_key)
@@ -74,6 +76,7 @@ def main() -> int:
         documents=text_chunks,
         index_name=index_name,
         embedding=embeddings,
+        ids=chunk_ids,
     )
     print(
         f"Indexação concluída: {len(text_chunks)} chunks enviados para o índice '{index_name}'."
