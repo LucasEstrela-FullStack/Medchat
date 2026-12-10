@@ -10,7 +10,8 @@
 [![Ollama](https://img.shields.io/badge/Ollama-qwen2.5:3b-0F2D2A?style=for-the-badge&logo=ollama&logoColor=white)](https://ollama.com/)
 [![Flask](https://img.shields.io/badge/Flask-3.1-1F2937?style=for-the-badge&logo=flask&logoColor=white)](https://flask.palletsprojects.com/)
 [![Docker](https://img.shields.io/badge/Docker-CPU_Slim-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![Pytest](https://img.shields.io/badge/Pytest-4_Passing-059669?style=for-the-badge&logo=pytest&logoColor=white)](tests/test_pipeline.py)
+[![CI](https://img.shields.io/github/actions/workflow/status/LucasEstrela-FullStack/Medchat/ci.yml?style=for-the-badge&label=CI)](https://github.com/LucasEstrela-FullStack/Medchat/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-059669?style=for-the-badge)](LICENSE)
 
 <p>
   🌎 <a href="README.md">Português (Brasil)</a> · <strong>English</strong>
@@ -35,10 +36,10 @@
 
 ## ✨ Highlights
 
-- 📄 **Direct PDF ingestion**: loads medical PDFs from `data/`, trims metadata down to `source` and `page`, and splits text into 500-character chunks (20-character overlap).
-- 🧠 **Zero API cost for embeddings and generation**: computes 384-dimensional vectors locally (`sentence-transformers/all-MiniLM-L6-v2`) and generates replies with `qwen2.5:3b` on Ollama.
-- 🎯 **Concise, context-grounded answers**: retrieves the top 3 matches from Pinecone (`cosine`) and instructs the LLM to answer in up to three sentences, admitting when the context lacks the answer.
-- ♿ **Accessible clinical web UI**: Flask + vanilla HTML/CSS/JS, WCAG AA contrast, keyboard navigation, `aria-live="polite"`, zero external CDNs, and zero `innerHTML`.
+- 📄 **Idempotent PDF ingestion**: loads medical PDFs from `data/`, trims metadata with null-safe filtering (`source` and optional `page`), splits text into 500-character chunks (20-character overlap), and assigns deterministic SHA-256 chunk IDs so re-indexing updates Pinecone without duplicate vectors.
+- 🧠 **Zero API cost for embeddings and generation**: computes local 384-dimensional multilingual vectors (`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`, configurable via `EMBEDDING_MODEL`) and generates replies with `qwen2.5:3b` on Ollama.
+- 🎯 **Concise, cited answers**: retrieves the top 3 matches from Pinecone (`cosine`) in a single query, answers in up to three sentences, and returns PDF filenames and page numbers (`Accept: application/json`).
+- ♿ **Accessible clinical web UI**: Flask + vanilla HTML/CSS/JS with PDF source citation chips, WCAG AA contrast, keyboard navigation, `aria-live="polite"`, zero external CDNs, and zero `innerHTML`.
 
 ---
 
@@ -48,7 +49,7 @@
 flowchart LR
     PDF["📄 PDFs in data/"] --> Loader["PyPDFLoader + DirectoryLoader"]
     Loader --> Split["RecursiveCharacterTextSplitter (500 / 20)"]
-    Split --> Embed["🔢 all-MiniLM-L6-v2 (384 dims)"]
+    Split --> Embed["🔢 paraphrase-multilingual-MiniLM-L12-v2 (384 dims)"]
     Embed --> Pinecone["🌲 Pinecone Serverless (cosine)"]
     User["💬 Flask Web UI (/)"] --> API["⚡ POST /get (LCEL)"]
     API --> Pinecone
@@ -56,8 +57,8 @@ flowchart LR
     Ollama --> User
 ```
 
-- **Ingestion (`src/helper.py`, `store_index.py`)**: validates `data/`, extracts PDF pages, strips extraneous metadata, splits chunks, and creates/populates the Pinecone serverless index.
-- **Retrieval & generation (`app.py`, `src/prompt.py`)**: builds a modern LCEL pipeline (`langchain-core`, no legacy `langchain.chains`) with lazy initialization for offline testing.
+- **Ingestion (`src/helper.py`, `store_index.py`)**: validates `data/`, extracts PDF pages, strips extraneous and null metadata, splits chunks, and computes deterministic SHA-256 IDs for idempotent Pinecone re-indexing.
+- **Retrieval & generation (`app.py`, `src/prompt.py`)**: builds a modern LCEL pipeline (`langchain-core`, no legacy `langchain.chains`) with lazy initialization; queries Pinecone once per question and returns the answer with deduplicated PDF source citations (filename and 1-indexed page).
 - **System prompt (`src/prompt.py`, configured in Portuguese by default)**:
   > *"Você é um assistente médico para tarefas de resposta a perguntas. Utilize o seguinte contexto recuperado para responder à pergunta. Se você não souber a resposta, diga que não sabe. Use no máximo três frases para manter a resposta concisa."*
 
@@ -69,11 +70,11 @@ flowchart LR
 | --- | --- | --- |
 | 🐍 Runtime | **Python 3.12 + `uv`** | Reproducible environment and fast dependency resolution via `uv.lock`. |
 | 🔗 Orchestration | **LangChain (`langchain-core` LCEL)** | Explicit retrieval-and-generation chain compatible with LangChain 1.x. |
-| 🔢 Embeddings | **`sentence-transformers/all-MiniLM-L6-v2`** | Local 384-dim CPU embeddings with no paid API key. |
-| 🌲 Vector store | **Pinecone Serverless** | Cosine similarity search on Pinecone's free Starter tier. |
+| 🔢 Embeddings | **`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`** | Local 384-dim multilingual CPU embeddings, configurable via `EMBEDDING_MODEL`. |
+| 🌲 Vector store | **Pinecone Serverless** | Cosine similarity search with idempotent SHA-256 chunk IDs. |
 | 🦙 LLM | **Ollama (`qwen2.5:3b`)** | Free, private local inference with strong Portuguese and English support. |
-| 🌐 Web & UI | **Flask + vanilla HTML/CSS/JS** | Lightweight HTTP server and responsive UI with zero CDN dependencies. |
-| 🐳 Container | **Docker (`python:3.12-slim`)** | Slim image with CPU-only PyTorch, non-root user, and `HEALTHCHECK`. |
+| 🌐 Web & UI | **Flask + vanilla HTML/CSS/JS** | Lightweight HTTP server and responsive UI with PDF citation display and zero CDNs. |
+| 🐳 Container | **Docker (`python:3.12-slim` + Gunicorn)** | Slim image with CPU-only PyTorch, Gunicorn (`--workers 1 --threads 4`), non-root user, and dynamic `PORT` `HEALTHCHECK`. |
 
 ---
 
@@ -93,7 +94,9 @@ Medchat/
 │   ├── banner.svg          # Vector README banner (Portuguese)
 │   └── banner.en.svg       # Vector README banner (English)
 ├── data/                   # Local folder for medical PDFs (git-ignored)
-├── Dockerfile              # Local container with CPU-only PyTorch and healthcheck
+├── .github/workflows/ci.yml # GitHub Actions CI pipeline (uv + Python 3.12 + pytest)
+├── Dockerfile              # Container with CPU-only PyTorch, Gunicorn, and dynamic healthcheck
+├── LICENSE                 # MIT License
 ├── pyproject.toml          # Dependencies and pytest configuration
 ├── README.md               # Portuguese documentation
 ├── README.en.md            # English documentation
@@ -168,6 +171,7 @@ Open **`http://localhost:8080`** in your browser.
 | `PINECONE_CLOUD` | `aws` | Cloud provider used by `store_index.py` when creating the index. |
 | `PINECONE_REGION` | `us-east-1` | Cloud region used by `store_index.py` when creating the index. |
 | `DATA_DIR` | `data` | Directory containing `*.pdf` files read by `store_index.py`. |
+| `EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384-dim Hugging Face embedding model used for indexing and retrieval. |
 | `OLLAMA_MODEL` | `qwen2.5:3b` | Model name loaded via Ollama. |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama API URL (`http://host.docker.internal:11434` in Docker). |
 | `PORT` | `8080` | Flask HTTP listening port. |
@@ -183,13 +187,24 @@ Open **`http://localhost:8080`** in your browser.
 | --- | --- | --- |
 | `/` | `GET` | Renders the MedChat web interface. |
 | `/health` | `GET` | Returns `{"status": "ok"}` (HTTP `200`). |
-| `/get` | `POST` | Accepts form field `msg` or JSON `{"msg": "..."}`. Returns plain text (`200`), validation error (`400`), missing config (`503`), or provider error (`502`). |
+| `/get` | `POST` | Accepts form field `msg` or JSON `{"msg": "..."}`. Returns plain text by default, or `{"answer": "...", "sources": [{"source": "...", "page": 12}]}` when the client sends `Accept: application/json` (or `X-Response-Format: json`). Status codes: `200`, `400`, `503`, `502`. |
 
-PowerShell request example:
+PowerShell JSON request example (with PDF source citations):
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8080/get" -Method Post -Body @{
-  msg = "What are common symptoms of hypertension?"
+Invoke-RestMethod -Uri "http://localhost:8080/get" -Method Post `
+  -Headers @{ Accept = "application/json" } `
+  -Body @{ msg = "What are common symptoms of hypertension?" }
+```
+
+Expected JSON payload (also rendered as citation chips in the web UI):
+
+```json
+{
+  "answer": "Commonly reported symptoms include headaches, dizziness, and blurred vision.",
+  "sources": [
+    { "source": "clinical-manual.pdf", "page": 12 }
+  ]
 }
 ```
 
@@ -205,7 +220,7 @@ docker run --rm -p 8080:8080 --env-file .env -e OLLAMA_BASE_URL=http://host.dock
 ```
 
 > [!TIP]
-> The image runs `python:3.12-slim` with CPU-only PyTorch, executes as a non-root user (`appuser`), and checks `http://localhost:8080/health`. On Linux hosts, pass `--add-host=host.docker.internal:host-gateway` so the container reaches host Ollama.
+> The image runs `python:3.12-slim` with CPU-only PyTorch, executes as a non-root user (`appuser`), and serves Flask through **Gunicorn** (`--workers 1 --threads 4 --timeout 120`) — 1 worker prevents duplicating PyTorch and embeddings in RAM while 4 threads handle concurrent requests. The `HEALTHCHECK` reads `PORT` dynamically (`http://localhost:$PORT/health`), so Hugging Face Spaces (`PORT=7860`), Render, and Railway work out of the box. On Linux hosts, pass `--add-host=host.docker.internal:host-gateway` so the container reaches host Ollama.
 
 ---
 
@@ -218,17 +233,17 @@ uv run pytest -v
 The test suite runs offline (no Pinecone key or running Ollama needed) and verifies:
 
 - ✅ Loading an in-memory PDF and raising `FileNotFoundError` on an empty folder
-- ✅ Filtering metadata (`source`, `page`) and splitting chunks with `RecursiveCharacterTextSplitter`
+- ✅ Null-safe metadata filtering (`source`, optional `page`), deterministic SHA-256 chunk IDs, and `RecursiveCharacterTextSplitter` chunking
 - ✅ Exact system prompt and `{context}` + `{input}` formatting
-- ✅ **384-dimensional** embeddings from `sentence-transformers/all-MiniLM-L6-v2`
-- ✅ Flask routes `/`, `/health`, and `/get` (`200`, `400`, `503`) with a mocked chain
+- ✅ **384-dimensional** embeddings from `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`
+- ✅ Flask routes `/`, `/health`, and `/get` (plain text and JSON with `sources`; `200`, `400`, `503`) with a mocked chain
 
 ---
 
 ## ☁️ Deployment options
 
 > [!NOTE]
-> `all-MiniLM-L6-v2` (PyTorch CPU) uses ~1–1.5 GB RAM and Ollama (`qwen2.5:3b`) uses ~2.5–4 GB RAM. Free 512 MB serverless tiers (such as Vercel or Render Free) will run out of memory unless local inference is swapped for an external API.
+> `paraphrase-multilingual-MiniLM-L12-v2` (PyTorch CPU) uses ~1–1.5 GB RAM and Ollama (`qwen2.5:3b`) uses ~2.5–4 GB RAM. Free 512 MB serverless tiers (such as Vercel or Render Free) will run out of memory unless local inference is swapped for an external API.
 
 | Platform | Estimated cost | Keeps local Ollama? | Best fit |
 | --- | --- | --- | --- |
@@ -247,7 +262,7 @@ The test suite runs offline (no Pinecone key or running Ollama needed) and verif
 - **HTTP `503` on query**: `PINECONE_API_KEY` is empty or still set to `your_pinecone_api_key_here` in `.env`.
 - **HTTP `502` on query**: Ollama is stopped, `qwen2.5:3b` was not pulled, or `store_index.py` has not created the index yet.
 - **`FileNotFoundError` in `store_index.py`**: add at least one `.pdf` file inside `data/`.
-- **Hugging Face download stalls on Windows**: set `$env:HF_HUB_DISABLE_XET="1"` on the first run to download `all-MiniLM-L6-v2` cleanly.
+- **Hugging Face download stalls on Windows**: set `$env:HF_HUB_DISABLE_XET="1"` on the first run to download `paraphrase-multilingual-MiniLM-L12-v2` cleanly.
 
 </details>
 
@@ -255,10 +270,16 @@ The test suite runs offline (no Pinecone key or running Ollama needed) and verif
 
 ## 🗺️ Roadmap
 
-- [ ] Display source PDF filename and page number alongside each answer
+- [x] Display source PDF filename and page number alongside each answer
 - [ ] Stream generated tokens (SSE) in the chat UI
 - [ ] Multi-turn conversation history with bounded context window
 - [ ] `docker-compose.yml` bundling `medchat` + `ollama` for VPS deployment
+
+---
+
+## 📄 License
+
+Distributed under the MIT License. See [LICENSE](LICENSE) for details.
 
 ---
 
