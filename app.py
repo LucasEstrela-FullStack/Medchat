@@ -4,14 +4,22 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import logging
+import math
+from operator import itemgetter
 import os
+from pathlib import Path
 from typing import Any, Final, Protocol
 
 from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, render_template, request
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
-from langchain_core.runnables import Runnable, RunnableLambda, RunnablePassthrough
+from langchain_core.runnables import (
+    Runnable,
+    RunnableLambda,
+    RunnableParallel,
+    RunnablePassthrough,
+)
 from langchain_ollama import ChatOllama
 from langchain_pinecone import PineconeVectorStore
 
@@ -73,11 +81,97 @@ def _extract_message() -> str:
     return raw_msg.strip()
 
 
+def _parse_page_number(raw_page: Any) -> int | None:
+    """Convert a 0-indexed page metadata value into a 1-indexed human page number."""
+    if raw_page is None or isinstance(raw_page, bool):
+        return None
+
+    page_index: int
+    if isinstance(raw_page, int):
+        page_index = raw_page
+    elif isinstance(raw_page, float):
+        if not math.isfinite(raw_page) or not raw_page.is_integer():
+            return None
+        page_index = int(raw_page)
+    elif isinstance(raw_page, str):
+        stripped = raw_page.strip()
+        if not stripped:
+            return None
+        try:
+            page_index = int(stripped)
+        except ValueError:
+            try:
+                parsed_float = float(stripped)
+            except ValueError:
+                return None
+            if not math.isfinite(parsed_float) or not parsed_float.is_integer():
+                return None
+            page_index = int(parsed_float)
+    else:
+        return None
+
+    if page_index < 0:
+        return None
+    return page_index + 1
+
+
+def extract_sources(docs: Sequence[Document]) -> list[dict[str, Any]]:
+    """Extract deduplicated, client-safe source citations preserving retrieval order."""
+    sources: list[dict[str, Any]] = []
+    seen: set[tuple[str, int | None]] = set()
+
+    for doc in docs:
+        metadata = doc.metadata if isinstance(doc.metadata, Mapping) else {}
+        raw_source = metadata.get("source")
+        source_raw = str(raw_source).strip() if raw_source is not None else ""
+        if not source_raw:
+            continue
+
+        source_name = Path(source_raw.replace("\\", "/")).name.strip()
+        if not source_name:
+            continue
+
+        page = _parse_page_number(metadata.get("page"))
+        dedup_key = (source_name, page)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        citation: dict[str, Any] = {"source": source_name}
+        if page is not None:
+            citation["page"] = page
+        sources.append(citation)
+
+    return sources
+
+
+def _extract_response_payload(result: Any) -> tuple[str, list[dict[str, Any]]]:
+    """Normalize a chain result into an answer string and citation list."""
+    if isinstance(result, Mapping) and "answer" in result:
+        answer = str(result["answer"])
+        raw_sources = result.get("sources")
+        sources: list[dict[str, Any]] = []
+        if isinstance(raw_sources, Sequence) and not isinstance(
+            raw_sources, (str, bytes, bytearray)
+        ):
+            for item in raw_sources:
+                if isinstance(item, Mapping):
+                    sources.append(dict(item))
+        return answer, sources
+    return str(result), []
+
+
 def _extract_answer(result: Any) -> str:
     """Normalize a chain result (plain string or mapping with 'answer') to text."""
-    if isinstance(result, Mapping) and "answer" in result:
-        return str(result["answer"])
-    return str(result)
+    answer, _ = _extract_response_payload(result)
+    return answer
+
+
+def _prefers_json_response() -> bool:
+    """Return whether the incoming request explicitly prefers a JSON response."""
+    if request.headers.get("X-Response-Format", "").strip().lower() == "json":
+        return True
+    return request.accept_mimetypes.best == "application/json"
 
 
 def format_docs(docs: Sequence[Document]) -> str:
@@ -85,15 +179,17 @@ def format_docs(docs: Sequence[Document]) -> str:
     return "\n\n".join(doc.page_content for doc in docs)
 
 
-def build_rag_chain() -> Runnable[Any, str]:
+def build_rag_chain() -> Runnable[Any, dict[str, Any]]:
     """Build the pure LCEL retrieval-augmented generation chain.
 
     Reads Pinecone and Ollama settings from environment variables, validates
     ``PINECONE_API_KEY``, initializes the local Hugging Face embedding model,
-    connects to the existing Pinecone index, and composes the LCEL chain.
+    connects to the existing Pinecone index, and composes a single-retrieval
+    LCEL chain returning both the generated answer and normalized sources.
 
     Returns:
-        Configured LangChain Runnable returning the generated answer string.
+        Configured LangChain Runnable returning
+        ``{"answer": str, "sources": list[dict[str, Any]]}``.
 
     Raises:
         RuntimeError: If ``PINECONE_API_KEY`` is missing or still set to the
@@ -125,15 +221,22 @@ def build_rag_chain() -> Runnable[Any, str]:
         temperature=LLM_TEMPERATURE,
     )
 
-    return (
-        RunnableLambda(_extract_question)
-        | {
-            "context": retriever | format_docs,
-            "input": RunnablePassthrough(),
+    retrieve_step = RunnableLambda(_extract_question) | RunnableParallel(
+        docs=retriever,
+        input=RunnablePassthrough(),
+    )
+    answer_chain = (
+        {
+            "context": itemgetter("docs") | RunnableLambda(format_docs),
+            "input": itemgetter("input"),
         }
         | build_prompt()
         | llm
         | StrOutputParser()
+    )
+    return retrieve_step | RunnableParallel(
+        answer=answer_chain,
+        sources=itemgetter("docs") | RunnableLambda(extract_sources),
     )
 
 
@@ -159,7 +262,7 @@ def health() -> tuple[Response, int]:
 
 
 @app.post("/get")
-def chat() -> tuple[str, int]:
+def chat() -> tuple[Response | str, int]:
     """Process a user medical question via the RAG chain and return the answer."""
     question = _extract_message()
     if not question:
@@ -174,7 +277,10 @@ def chat() -> tuple[str, int]:
         logger.exception("Erro ao executar o pipeline RAG.")
         return BACKEND_FAILURE_ERROR, 502
 
-    return _extract_answer(result), 200
+    answer, sources = _extract_response_payload(result)
+    if _prefers_json_response():
+        return jsonify({"answer": answer, "sources": sources}), 200
+    return answer, 200
 
 
 if __name__ == "__main__":
