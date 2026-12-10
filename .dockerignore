@@ -9,4 +9,4 @@ __pycache__
 *.pyo
 .pytest_cache
 tests
-README.md
+README*.md
