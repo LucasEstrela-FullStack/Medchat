@@ -1,0 +1,27 @@
+[project]
+name = "medchat"
+version = "0.1.0"
+description = "Medical Q&A chatbot built with LangChain, Sentence Transformers, Pinecone, local Ollama LLMs, Flask, and Docker"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "flask",
+    "python-dotenv",
+    "langchain-core",
+    "langchain-community",
+    "langchain-text-splitters",
+    "langchain-huggingface",
+    "langchain-pinecone",
+    "langchain-ollama",
+    "pinecone",
+    "pypdf",
+    "sentence-transformers",
+]
+
+[dependency-groups]
+dev = [
+    "pytest",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
