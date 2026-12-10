@@ -138,32 +138,156 @@ def test_prompt_template() -> None:
     assert formatted[1].content == "Quais os sinais de alerta da febre?"
 
 
-def test_embeddings_dimension() -> None:
-    """Verify HuggingFace embedding model produces 384-dimensional vectors."""
-    from src.helper import EMBEDDING_DIMENSION, download_hugging_face_embeddings
+def test_embeddings_dimension(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify default multilingual HuggingFace model produces 384-dimensional vectors."""
+    from src.helper import (
+        EMBEDDING_DIMENSION,
+        EMBEDDING_MODEL_NAME,
+        download_hugging_face_embeddings,
+    )
 
+    expected_model = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+    monkeypatch.delenv("EMBEDDING_MODEL", raising=False)
+
+    assert EMBEDDING_MODEL_NAME == expected_model
     assert EMBEDDING_DIMENSION == 384
+
     embeddings = download_hugging_face_embeddings()
+    assert embeddings.model_name == expected_model
+
     vector = embeddings.embed_query("febre alta")
     assert len(vector) == EMBEDDING_DIMENSION == 384
 
 
+def test_filter_to_minimal_docs_sanitizes_null_metadata() -> None:
+    """Verify filter_to_minimal_docs omits null pages, coerces numeric pages, and drops None."""
+    from langchain_core.documents import Document
+
+    from src.helper import filter_to_minimal_docs
+
+    docs = [
+        Document(
+            page_content="Trecho sem pagina.",
+            metadata={"source": "data/manual.pdf", "page": None, "author": "ignored"},
+        ),
+        Document(
+            page_content="Trecho com pagina numerica em string.",
+            metadata={"source": r"C:\docs\guia.pdf", "page": "11", "extra": None},
+        ),
+        Document(
+            page_content="Trecho com pagina float inteira e source nulo.",
+            metadata={"source": None, "page": 4.0},
+        ),
+        Document(
+            page_content="Trecho sem chaves de metadados.",
+            metadata={},
+        ),
+    ]
+
+    result = filter_to_minimal_docs(docs)
+
+    assert len(result) == 4
+    assert result[0].metadata == {"source": "data/manual.pdf"}
+    assert "page" not in result[0].metadata
+
+    assert result[1].metadata == {"source": r"C:\docs\guia.pdf", "page": 11}
+    assert isinstance(result[1].metadata["page"], int)
+
+    assert result[2].metadata == {"source": "", "page": 4}
+    assert isinstance(result[2].metadata["page"], int)
+
+    assert result[3].metadata == {"source": ""}
+    assert all(
+        value is not None for doc in result for value in doc.metadata.values()
+    )
+
+
+def test_build_chunk_ids_deterministic_and_distinct() -> None:
+    """Verify build_chunk_ids is stable across runs and distinct per chunk."""
+    from langchain_core.documents import Document
+
+    from src.helper import build_chunk_ids
+
+    chunks = [
+        Document(page_content="Febre alta requer avaliacao.", metadata={"source": "manual.pdf", "page": 0}),
+        Document(page_content="Febre alta requer avaliacao.", metadata={"source": "manual.pdf", "page": 0}),
+        Document(page_content="Hidratacao ajuda na recuperacao.", metadata={"source": "manual.pdf", "page": 1}),
+        Document(page_content="Hidratacao ajuda na recuperacao.", metadata={"source": "outro.pdf"}),
+    ]
+
+    first_ids = build_chunk_ids(chunks)
+    second_ids = build_chunk_ids(chunks)
+
+    assert first_ids == second_ids
+    assert len(first_ids) == len(chunks)
+    assert len(set(first_ids)) == len(chunks)
+    assert all(len(chunk_id) == 32 for chunk_id in first_ids)
+
+
+def test_extract_sources_normalizes_and_deduplicates() -> None:
+    """Verify extract_sources returns basename-only, 1-indexed, deduplicated citations."""
+    from langchain_core.documents import Document
+
+    from app import extract_sources
+
+    docs = [
+        Document(
+            page_content="A",
+            metadata={"source": r"C:\Users\lucas\data\manual.pdf", "page": 11},
+        ),
+        Document(
+            page_content="B",
+            metadata={"source": "data/manual.pdf", "page": "11"},
+        ),
+        Document(
+            page_content="C",
+            metadata={"source": "/var/app/data/protocolo.pdf", "page": 0},
+        ),
+        Document(
+            page_content="D",
+            metadata={"source": "data/resumo.pdf"},
+        ),
+        Document(
+            page_content="E",
+            metadata={"source": None, "page": 2},
+        ),
+    ]
+
+    sources = extract_sources(docs)
+
+    assert sources == [
+        {"source": "manual.pdf", "page": 12},
+        {"source": "protocolo.pdf", "page": 1},
+        {"source": "resumo.pdf"},
+    ]
+
+
 def test_flask_routes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify /, /health, and /get routes including empty input, fake chain, and 503 state."""
+    """Verify /, /health, and /get routes including plain text, JSON citations, and 503 state."""
+    from langchain_core.documents import Document
+
     import app as flask_app_module
 
     class FakeChain:
-        def __init__(self, answer: str) -> None:
+        def __init__(self, answer: str, docs: list[Document]) -> None:
             self.answer = answer
+            self.docs = docs
             self.calls: list[dict[str, str]] = []
 
-        def invoke(self, payload: dict[str, str]) -> dict[str, str]:
+        def invoke(self, payload: dict[str, str]) -> dict[str, object]:
             self.calls.append(payload)
-            return {"answer": self.answer}
+            return {
+                "answer": self.answer,
+                "sources": flask_app_module.extract_sources(self.docs),
+            }
 
     flask_app = flask_app_module.app
     fake_answer = "Febre alta persistente requer avaliacao medica."
-    fake_chain = FakeChain(fake_answer)
+    fake_docs = [
+        Document(page_content="Chunk 1", metadata={"source": r"data\manual.pdf", "page": 11}),
+        Document(page_content="Chunk 2", metadata={"source": "data/manual.pdf", "page": 11}),
+    ]
+    fake_chain = FakeChain(fake_answer, fake_docs)
 
     monkeypatch.setitem(flask_app.config, "TESTING", True)
     monkeypatch.setitem(flask_app.config, "RAG_CHAIN", fake_chain)
@@ -183,10 +307,48 @@ def test_flask_routes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     valid_resp = client.post("/get", data={"msg": "O que fazer em caso de febre alta?"})
     assert valid_resp.status_code == 200
-    assert fake_answer in valid_resp.get_data(as_text=True)
+    assert valid_resp.get_data(as_text=True) == fake_answer
     assert fake_chain.calls == [{"input": "O que fazer em caso de febre alta?"}]
+
+    json_resp = client.post(
+        "/get",
+        data={"msg": "O que fazer em caso de febre alta?"},
+        headers={"Accept": "application/json"},
+    )
+    assert json_resp.status_code == 200
+    assert json_resp.is_json
+    assert json_resp.get_json() == {
+        "answer": fake_answer,
+        "sources": [{"source": "manual.pdf", "page": 12}],
+    }
 
     monkeypatch.setitem(flask_app.config, "RAG_CHAIN", None)
     monkeypatch.delenv("PINECONE_API_KEY", raising=False)
     unavailable_resp = client.post("/get", data={"msg": "O que fazer em caso de febre alta?"})
     assert unavailable_resp.status_code == 503
+
+
+def test_release_artifacts_structure() -> None:
+    """Verify LICENSE, GitHub Actions CI workflow, and Dockerfile production config."""
+    import yaml
+
+    repo_root = Path(__file__).resolve().parent.parent
+
+    license_path = repo_root / "LICENSE"
+    assert license_path.is_file()
+    license_text = license_path.read_text(encoding="utf-8")
+    assert "MIT License" in license_text
+    assert "Permission is hereby granted, free of charge" in license_text
+
+    ci_path = repo_root / ".github" / "workflows" / "ci.yml"
+    assert ci_path.is_file()
+    ci_config = yaml.safe_load(ci_path.read_text(encoding="utf-8"))
+    assert isinstance(ci_config, dict)
+    assert "jobs" in ci_config and "test" in ci_config["jobs"]
+
+    dockerfile_text = (repo_root / "Dockerfile").read_text(encoding="utf-8")
+    assert "gunicorn" in dockerfile_text
+    healthcheck_lines = [
+        line for line in dockerfile_text.splitlines() if "HEALTHCHECK" in line or "/health" in line
+    ]
+    assert any("PORT" in line for line in healthcheck_lines)
